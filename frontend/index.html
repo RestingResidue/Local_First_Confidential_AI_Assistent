@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Local-First Confidential AI Assistant</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="app-layout">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="logo-icon">🛡️</div>
+        <div>
+          <h2>Confidential AI</h2>
+          <span class="badge-local">Local-First • 100% Private</span>
+        </div>
+      </div>
+
+      <nav class="nav-menu">
+        <button class="nav-item active" data-tab="documents-tab">
+          <span class="icon">📁</span> Documents
+        </button>
+        <button class="nav-item" data-tab="chat-tab">
+          <span class="icon">💬</span> Q&A Chat
+        </button>
+        <button class="nav-item" data-tab="search-tab">
+          <span class="icon">🔍</span> Semantic Search
+        </button>
+      </nav>
+
+      <div class="system-status">
+        <div class="status-header">System Health</div>
+        <div class="status-indicator">
+          <span class="status-dot" id="status-dot"></span>
+          <span id="status-text">Checking backend...</span>
+        </div>
+        <div class="status-details" id="status-details">
+          <div>DB: <span id="health-db">...</span></div>
+          <div>LLM: <span id="health-llm">...</span></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- Documents Tab -->
+      <section id="documents-tab" class="tab-pane active">
+        <header class="pane-header">
+          <div>
+            <h1>Document Management</h1>
+            <p>Upload confidential PDFs for local indexing, summarization, and query extraction.</p>
+          </div>
+          <label class="btn btn-primary upload-btn">
+            <span>+ Upload PDF</span>
+            <input type="file" id="file-input" accept=".pdf" style="display:none;" />
+          </label>
+        </header>
+
+        <!-- Upload Progress Toast/Banner -->
+        <div id="upload-banner" class="upload-progress-banner hidden">
+          <div class="spinner"></div>
+          <div class="progress-info">
+            <strong id="job-title">Processing Document...</strong>
+            <div class="progress-bar-container">
+              <div class="progress-bar-fill" id="job-bar"></div>
+            </div>
+            <span id="job-status-text">Extracting pages...</span>
+          </div>
+        </div>
+
+        <!-- Document List -->
+        <div class="table-card">
+          <table class="doc-table">
+            <thead>
+              <tr>
+                <th>Document Name</th>
+                <th>Pages</th>
+                <th>Uploaded</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="documents-table-body">
+              <tr>
+                <td colspan="5" class="empty-state">No documents uploaded yet. Upload a PDF to begin.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Summary Modal -->
+        <div id="summary-modal" class="modal hidden">
+          <div class="modal-dialog">
+            <div class="modal-header">
+              <h3 id="summary-modal-title">Document Summary</h3>
+              <button class="close-modal-btn" id="close-summary-btn">&times;</button>
+            </div>
+            <div class="modal-body">
+              <div class="summary-mode-selector">
+                <label>Mode:</label>
+                <select id="summary-mode-select">
+                  <option value="brief" selected>Brief (Executive Bullet Points)</option>
+                  <option value="detailed">Detailed (Comprehensive Sections)</option>
+                </select>
+                <button class="btn btn-secondary" id="regen-summary-btn">Regenerate</button>
+              </div>
+              <div id="summary-content" class="summary-text-box">
+                <div class="loading-placeholder">Generating summary with local model...</div>
+              </div>
+              <div class="compliance-disclaimer" id="summary-disclaimer">
+                ⚠️ AI-generated output. For informational purposes only; not legal, medical, or financial advice.
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Chat Tab -->
+      <section id="chat-tab" class="tab-pane">
+        <header class="pane-header">
+          <div>
+            <h1>Document Q&A</h1>
+            <p>Multi-turn conversation with grounded citations and page references.</p>
+          </div>
+          <div class="scope-selector">
+            <label for="chat-doc-scope">Scoped Document:</label>
+            <select id="chat-doc-scope">
+              <option value="">All Uploaded Documents</option>
+            </select>
+            <button class="btn btn-secondary" id="new-chat-btn">New Chat</button>
+          </div>
+        </header>
+
+        <div class="chat-container">
+          <div class="messages-scroll" id="messages-container">
+            <div class="assistant-message welcome-message">
+              <div class="message-bubble">
+                Hello! I am your <strong>Local-First Confidential AI Assistant</strong>. 
+                All your documents, embeddings, and chat interactions are processed entirely on your machine.
+                Ask any question about your indexed documents!
+              </div>
+            </div>
+          </div>
+
+          <form id="chat-form" class="chat-input-bar">
+            <input 
+              type="text" 
+              id="chat-input" 
+              placeholder="Ask a question about your documents (e.g. 'What are the termination terms?')..." 
+              autocomplete="off" 
+              required 
+            />
+            <button type="submit" class="btn btn-primary" id="send-btn">
+              <span>Ask</span>
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Semantic Search Tab -->
+      <section id="search-tab" class="tab-pane">
+        <header class="pane-header">
+          <div>
+            <h1>Semantic & Hybrid Search</h1>
+            <p>Search indexed chunk passages directly using vector embeddings and BM25 keywords.</p>
+          </div>
+        </header>
+
+        <div class="search-controls">
+          <div class="search-input-wrapper">
+            <input 
+              type="text" 
+              id="search-query-input" 
+              placeholder="Enter search query or keywords..." 
+            />
+            <button class="btn btn-primary" id="search-submit-btn">Search</button>
+          </div>
+          <div class="search-options">
+            <label>Mode:
+              <select id="search-mode-select">
+                <option value="hybrid" selected>Hybrid (Dense + BM25)</option>
+                <option value="semantic">Dense Semantic Only</option>
+                <option value="keyword">BM25 Keyword Only</option>
+              </select>
+            </label>
+            <label>Top Results:
+              <input type="number" id="search-top-k" value="5" min="1" max="20" style="width: 60px;" />
+            </label>
+          </div>
+        </div>
+
+        <div class="search-results-list" id="search-results-container">
+          <div class="empty-state">Enter a query above to search through indexed document chunks.</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
