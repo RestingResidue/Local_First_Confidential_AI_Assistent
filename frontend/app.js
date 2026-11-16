@@ -176,7 +176,9 @@ async function openSummaryModal(docId, docName) {
   currentSummaryDocId = docId;
   const modal = document.getElementById("summary-modal");
   const title = document.getElementById("summary-modal-title");
+  const content = document.getElementById("summary-content");
   title.textContent = `Summary: ${docName}`;
+  content.scrollTop = 0;
   modal.classList.remove("hidden");
   fetchSummary();
 }
@@ -186,6 +188,7 @@ async function fetchSummary() {
   const mode = document.getElementById("summary-mode-select").value;
   const content = document.getElementById("summary-content");
   content.innerHTML = `<div class="loading-placeholder">Generating ${mode} summary with local LLM...</div>`;
+  content.scrollTop = 0;
 
   try {
     const res = await fetch(`${API_BASE}/documents/${currentSummaryDocId}/summary`, {
@@ -195,19 +198,30 @@ async function fetchSummary() {
     });
     const data = await res.json();
     if (res.ok) {
-      content.textContent = data.summary;
+      content.innerHTML = renderMarkdown(data.summary);
+      if (data.disclaimer) {
+        document.getElementById("summary-disclaimer").textContent = `⚠️ ${data.disclaimer}`;
+      }
     } else {
-      content.textContent = `Error: ${data.detail?.error?.message || "Failed to generate summary"}`;
+      content.innerHTML = `<div class="empty-state" style="color:var(--danger)">Error: ${escapeHtml(data.detail?.error?.message || "Failed to generate summary")}</div>`;
     }
   } catch (err) {
-    content.textContent = "Network error connecting to local backend.";
+    content.innerHTML = `<div class="empty-state" style="color:var(--danger)">Network error connecting to local backend.</div>`;
   }
 }
 
 document.getElementById("close-summary-btn").addEventListener("click", () => {
   document.getElementById("summary-modal").classList.add("hidden");
 });
+
+document.getElementById("summary-modal").addEventListener("click", (e) => {
+  if (e.target.id === "summary-modal") {
+    document.getElementById("summary-modal").classList.add("hidden");
+  }
+});
+
 document.getElementById("regen-summary-btn").addEventListener("click", fetchSummary);
+document.getElementById("summary-mode-select").addEventListener("change", fetchSummary);
 
 // Q&A Chat
 async function ensureConversation() {
@@ -309,6 +323,10 @@ document.getElementById("chat-form").addEventListener("submit", async (e) => {
         }
       }
     }
+    // Format markdown once streaming completes
+    if (bubbleDiv.textContent) {
+      bubbleDiv.innerHTML = renderMarkdown(bubbleDiv.textContent);
+    }
   } catch (err) {
     bubbleDiv.textContent = "Error: Could not connect to local backend inference.";
   }
@@ -373,6 +391,59 @@ async function performSearch() {
   } catch (err) {
     container.innerHTML = `<div class="empty-state">Search request failed. Backend may be offline.</div>`;
   }
+}
+
+function renderMarkdown(text) {
+  if (!text) return "";
+
+  // 1. Escape HTML
+  let escaped = escapeHtml(text);
+
+  // 2. Bold: **text** or __text__
+  escaped = escaped.replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
+  escaped = escaped.replace(/__(.*?)__/g, "<strong>$1</strong>");
+
+  // 3. Italic: *text* or _text_
+  escaped = escaped.replace(/(?<!\*)\*(?!\*)([^\*\n]+)\*(?!\*)/g, "<em>$1</em>");
+
+  // 4. Inline code: `code`
+  escaped = escaped.replace(/`([^`\n]+)`/g, "<code>$1</code>");
+
+  // 5. Headers: ### Header
+  escaped = escaped.replace(/^### (.*$)/gim, "<h4>$1</h4>");
+  escaped = escaped.replace(/^## (.*$)/gim, "<h3>$1</h3>");
+  escaped = escaped.replace(/^# (.*$)/gim, "<h2>$1</h2>");
+
+  // 6. Lists and paragraphs
+  const lines = escaped.split("\n");
+  let inList = false;
+  const result = [];
+
+  for (let line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith("- ") || trimmed.startsWith("* ") || trimmed.startsWith("• ")) {
+      if (!inList) {
+        result.push('<ul class="markdown-list">');
+        inList = true;
+      }
+      const itemContent = trimmed.replace(/^[-*•]\s+/, "");
+      result.push(`<li>${itemContent}</li>`);
+    } else {
+      if (inList) {
+        result.push("</ul>");
+        inList = false;
+      }
+      if (trimmed.length > 0) {
+        result.push(`<p>${line}</p>`);
+      }
+    }
+  }
+
+  if (inList) {
+    result.push("</ul>");
+  }
+
+  return result.join("\n");
 }
 
 function escapeHtml(str) {
