@@ -1,0 +1,23 @@
+[
+  {
+    "id": "q1",
+    "question": "What is the termination notice period required by either party?",
+    "expected_doc": "sample_contract.pdf",
+    "expected_page": 4,
+    "keywords": ["termination", "notice", "days", "written notice"]
+  },
+  {
+    "id": "q2",
+    "question": "What are the payment terms and invoicing schedule?",
+    "expected_doc": "sample_contract.pdf",
+    "expected_page": 2,
+    "keywords": ["payment", "invoice", "net 30", "due date"]
+  },
+  {
+    "id": "q3",
+    "question": "What constitutes confidential information under the non-disclosure clause?",
+    "expected_doc": "sample_contract.pdf",
+    "expected_page": 6,
+    "keywords": ["confidential", "proprietary", "disclosure", "trade secret"]
+  }
+]
