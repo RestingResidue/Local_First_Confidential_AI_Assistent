@@ -1,0 +1,39 @@
+version: '3.8'
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: local_ai_assistant
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - HOST=0.0.0.0
+      - PORT=8000
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - EMBEDDING_MODEL_NAME=all-MiniLM-L6-v2
+      - OLLAMA_MODEL=llama3.2:3b
+    depends_on:
+      - ollama
+    networks:
+      - local_net
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama_service
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama_models:/root/.ollama
+    networks:
+      - local_net
+
+volumes:
+  ollama_models:
+
+networks:
+  local_net:
+    internal: false # Keep local only; container binds to 127.0.0.1 on host
