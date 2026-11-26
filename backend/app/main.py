@@ -1,3 +1,4 @@
+import signal
 from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI, Request, status
@@ -9,12 +10,16 @@ from fastapi.exceptions import RequestValidationError
 from .config import settings
 from .db.database import init_db
 from .api import api_router
+from .services.ingestion import IngestionService
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Initialize SQLite database and tables
     init_db()
-    yield
+    try:
+        yield
+    finally:
+        IngestionService.cancel_all_jobs()
 
 app = FastAPI(
     title="Local-First Confidential AI Assistant",

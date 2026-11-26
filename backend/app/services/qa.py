@@ -79,10 +79,21 @@ class QAService:
         prompt = self.build_prompt(question, hits, prior_history)
 
         full_answer = []
-        # Stream response tokens
-        for token in self.llm.generate(prompt):
-            full_answer.append(token)
-            yield f"data: {json.dumps({'type': 'token', 'content': token})}\n\n"
+        try:
+            # Stream response tokens
+            for token in self.llm.generate(prompt):
+                full_answer.append(token)
+                yield f"data: {json.dumps({'type': 'token', 'content': token})}\n\n"
+        except ConnectionError:
+            yield f"data: {json.dumps({'type': 'error', 'message': f'Could not connect to Ollama at {settings.OLLAMA_BASE_URL}. Please ensure the Ollama service is running locally (e.g. run \"ollama run {settings.OLLAMA_MODEL}\" in your terminal).'})}\n\n"
+            return
+        except Exception as e:
+            yield f"data: {json.dumps({'type': 'error', 'message': f'LLM inference error: {str(e)}'})}\n\n"
+            return
+
+        if not full_answer:
+            yield f"data: {json.dumps({'type': 'error', 'message': f'No response generated from the model. Please verify Ollama is running and has model \"{settings.OLLAMA_MODEL}\" downloaded.'})}\n\n"
+            return
 
         complete_response = "".join(full_answer)
 

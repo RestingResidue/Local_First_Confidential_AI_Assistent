@@ -7,6 +7,7 @@ pydantic-settings>=2.2.0
 
 # Document Extraction & Chunking (D4, D5)
 PyMuPDF>=1.23.26
+rapidocr>=3.0.0
 
 # Local Embeddings & Vector Search (D6, D7, D10)
 sentence-transformers>=2.5.1

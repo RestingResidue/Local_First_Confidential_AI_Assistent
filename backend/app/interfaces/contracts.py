@@ -6,7 +6,7 @@ class DocumentParser(ABC):
     """Abstract interface for extracting pages and text from documents."""
     
     @abstractmethod
-    def parse(self, path: str) -> List[Page]:
+    def parse(self, path: str, **kwargs) -> List[Page]:
         """Extract text from the specified document path into Page objects."""
         pass
 

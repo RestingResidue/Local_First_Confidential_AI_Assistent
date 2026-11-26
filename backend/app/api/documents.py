@@ -45,8 +45,16 @@ async def upload_document(
     file_path = settings.DOCUMENTS_DIR / f"{doc_id}_{file.filename}"
 
     # Save PDF locally
-    with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+    try:
+        with open(file_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+    except Exception:
+        if file_path.exists():
+            try:
+                file_path.unlink()
+            except Exception:
+                pass
+        raise
 
     file_hash = IngestionService.calculate_file_hash(file_path)
 
@@ -135,6 +143,9 @@ async def get_document_file(doc_id: str):
 @router.delete("/{doc_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_document(doc_id: str):
     """Remove document and all derived data: chunks, vectors, and conversations (FR-1.4)."""
+    # Cancel any active or pending indexing jobs for this document
+    IngestionService.cancel_jobs_for_document(doc_id)
+
     with get_db() as conn:
         cursor = conn.cursor()
         cursor.execute("SELECT file_path FROM documents WHERE id = ?", (doc_id,))

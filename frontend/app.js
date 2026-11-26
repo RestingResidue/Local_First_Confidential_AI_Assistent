@@ -2,6 +2,9 @@ const API_BASE = "http://127.0.0.1:8000/api/v1";
 
 let currentConversationId = null;
 let currentSummaryDocId = null;
+let currentUploadAbortController = null;
+let currentUploadingJobId = null;
+let uploadPollInterval = null;
 
 // Tab Switching
 document.querySelectorAll(".nav-item").forEach(btn => {
@@ -80,6 +83,63 @@ async function loadDocuments() {
   }
 }
 
+// Cancel Current Upload
+async function cancelCurrentUpload() {
+  const banner = document.getElementById("upload-banner");
+  const cancelBtn = document.getElementById("cancel-upload-btn");
+  const jobTitle = document.getElementById("job-title");
+  const jobText = document.getElementById("job-status-text");
+  const bar = document.getElementById("job-bar");
+
+  cancelBtn.disabled = true;
+  cancelBtn.textContent = "Cancelling...";
+  jobTitle.textContent = "Cancelling...";
+  jobText.textContent = "Aborting upload and indexing...";
+
+  // 1. If in browser-to-server transfer phase, abort the fetch request
+  if (currentUploadAbortController) {
+    try {
+      currentUploadAbortController.abort();
+    } catch (err) {
+      console.warn("Abort fetch error:", err);
+    }
+    currentUploadAbortController = null;
+  }
+
+  // 2. If in background indexing phase, request backend cancellation
+  if (currentUploadingJobId) {
+    const jobId = currentUploadingJobId;
+    currentUploadingJobId = null;
+
+    if (uploadPollInterval) {
+      clearInterval(uploadPollInterval);
+      uploadPollInterval = null;
+    }
+
+    try {
+      await fetch(`${API_BASE}/jobs/${jobId}/cancel`, { method: "POST" });
+    } catch (err) {
+      console.error("Failed to cancel job on backend:", err);
+    }
+  }
+
+  if (uploadPollInterval) {
+    clearInterval(uploadPollInterval);
+    uploadPollInterval = null;
+  }
+
+  jobTitle.textContent = "Upload Cancelled";
+  jobText.textContent = "Document upload and indexing was cancelled.";
+  bar.style.width = "0%";
+
+  setTimeout(() => {
+    banner.classList.add("hidden");
+    cancelBtn.disabled = false;
+    cancelBtn.textContent = "✕ Cancel";
+    loadDocuments();
+  }, 1200);
+}
+
 // Upload PDF
 document.getElementById("file-input").addEventListener("change", async (e) => {
   const file = e.target.files[0];
@@ -92,7 +152,18 @@ document.getElementById("file-input").addEventListener("change", async (e) => {
   const bar = document.getElementById("job-bar");
   const jobText = document.getElementById("job-status-text");
   const jobTitle = document.getElementById("job-title");
+  const cancelBtn = document.getElementById("cancel-upload-btn");
 
+  // Reset tracking state
+  currentUploadAbortController = new AbortController();
+  currentUploadingJobId = null;
+  if (uploadPollInterval) {
+    clearInterval(uploadPollInterval);
+    uploadPollInterval = null;
+  }
+
+  cancelBtn.disabled = false;
+  cancelBtn.textContent = "✕ Cancel";
   banner.classList.remove("hidden");
   jobTitle.textContent = `Uploading ${file.name}...`;
   bar.style.width = "10%";
@@ -101,8 +172,11 @@ document.getElementById("file-input").addEventListener("change", async (e) => {
   try {
     const res = await fetch(`${API_BASE}/documents`, {
       method: "POST",
-      body: formData
+      body: formData,
+      signal: currentUploadAbortController.signal
     });
+
+    currentUploadAbortController = null;
 
     if (!res.ok) {
       const err = await res.json();
@@ -112,8 +186,13 @@ document.getElementById("file-input").addEventListener("change", async (e) => {
     }
 
     const { doc_id, job_id } = await res.json();
+    currentUploadingJobId = job_id;
     pollJob(job_id, file.name);
   } catch (err) {
+    if (err.name === "AbortError") {
+      // Aborted via cancelCurrentUpload()
+      return;
+    }
     alert("Network error during upload.");
     banner.classList.add("hidden");
   } finally {
@@ -121,29 +200,67 @@ document.getElementById("file-input").addEventListener("change", async (e) => {
   }
 });
 
+// Cancel Upload Button Listener
+document.getElementById("cancel-upload-btn").addEventListener("click", cancelCurrentUpload);
+
 // Poll Job
 async function pollJob(jobId, filename) {
   const banner = document.getElementById("upload-banner");
   const bar = document.getElementById("job-bar");
   const jobText = document.getElementById("job-status-text");
   const jobTitle = document.getElementById("job-title");
+  const cancelBtn = document.getElementById("cancel-upload-btn");
 
-  const interval = setInterval(async () => {
+  if (uploadPollInterval) {
+    clearInterval(uploadPollInterval);
+  }
+
+  currentUploadingJobId = jobId;
+  cancelBtn.disabled = false;
+  cancelBtn.textContent = "✕ Cancel";
+
+  uploadPollInterval = setInterval(async () => {
+    // If user cancelled, stop polling
+    if (currentUploadingJobId !== jobId) {
+      clearInterval(uploadPollInterval);
+      uploadPollInterval = null;
+      return;
+    }
+
     try {
       const res = await fetch(`${API_BASE}/jobs/${jobId}`);
       if (!res.ok) return;
       const job = await res.json();
+
+      if (currentUploadingJobId !== jobId) return;
 
       jobTitle.textContent = `Processing ${filename}`;
       bar.style.width = `${Math.round(job.progress * 100)}%`;
       jobText.textContent = `Stage: ${job.stage || "processing"} (${Math.round(job.progress * 100)}%)`;
 
       if (job.state === "completed") {
-        clearInterval(interval);
+        clearInterval(uploadPollInterval);
+        uploadPollInterval = null;
+        currentUploadingJobId = null;
         setTimeout(() => banner.classList.add("hidden"), 1200);
         loadDocuments();
+      } else if (job.state === "cancelled") {
+        clearInterval(uploadPollInterval);
+        uploadPollInterval = null;
+        currentUploadingJobId = null;
+        jobTitle.textContent = "Upload Cancelled";
+        jobText.textContent = "Indexing was cancelled.";
+        bar.style.width = "0%";
+        setTimeout(() => {
+          banner.classList.add("hidden");
+          cancelBtn.disabled = false;
+          cancelBtn.textContent = "✕ Cancel";
+          loadDocuments();
+        }, 1200);
       } else if (job.state === "failed") {
-        clearInterval(interval);
+        clearInterval(uploadPollInterval);
+        uploadPollInterval = null;
+        currentUploadingJobId = null;
         alert(`Indexing failed: ${job.error || "Unknown error"}`);
         banner.classList.add("hidden");
         loadDocuments();

@@ -6,6 +6,8 @@ from ..config import settings
 class ChromaVectorStore(VectorStore):
     """Vector store implementation backed by local ChromaDB."""
 
+    _clients: Dict[str, Any] = {}
+
     def __init__(self, persist_dir: Optional[str] = None, collection_name: str = "document_chunks"):
         self.persist_dir = persist_dir or str(settings.VECTOR_INDEX_DIR)
         self.collection_name = collection_name
@@ -15,7 +17,9 @@ class ChromaVectorStore(VectorStore):
     def _get_collection(self):
         if self._collection is None:
             import chromadb
-            self._client = chromadb.PersistentClient(path=self.persist_dir)
+            if self.persist_dir not in ChromaVectorStore._clients:
+                ChromaVectorStore._clients[self.persist_dir] = chromadb.PersistentClient(path=self.persist_dir)
+            self._client = ChromaVectorStore._clients[self.persist_dir]
             self._collection = self._client.get_or_create_collection(
                 name=self.collection_name,
                 metadata={"hnsw:space": "cosine"}

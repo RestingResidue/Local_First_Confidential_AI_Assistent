@@ -33,6 +33,11 @@ class SummarizationService:
 
         texts = [c["text"] for c in chunks]
 
+        # Guard against empty / near-empty content to prevent LLM hallucinations
+        total_text_length = sum(len(t.strip()) for t in texts)
+        if total_text_length < 100:
+            raise ValueError("Document has insufficient text content to summarize.")
+
         # Target length & prompt framing based on mode (FR-4.6)
         if mode == "detailed":
             mode_instruction = (

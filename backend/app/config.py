@@ -22,6 +22,11 @@ class Settings(BaseSettings):
     CHUNK_SIZE: int = 700
     CHUNK_OVERLAP: int = 100
 
+    # OCR Settings (Local fallback for scanned/vectorized PDFs)
+    ENABLE_OCR: bool = True
+    OCR_MIN_CHARS_PER_PAGE: int = 100
+    OCR_DPI: int = 150
+
     # Embeddings (D6)
     EMBEDDING_MODEL_NAME: str = "all-MiniLM-L6-v2"  # or BAAI/bge-small-en-v1.5
     EMBEDDING_DEVICE: str = "cpu"
